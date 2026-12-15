@@ -2,9 +2,8 @@ const { DistributionAPI } = require('helios-core/common')
 
 const ConfigManager = require('./configmanager')
 
-// Old WesterosCraft url.
-// exports.REMOTE_DISTRO_URL = 'http://mc.westeroscraft.com/WesterosCraftLauncher/distribution.json'
-exports.REMOTE_DISTRO_URL = 'https://helios-files.geekcorner.eu.org/distribution.json'
+// Medieval Dragons Oracle Cloud distribution server (override with DISTRO_URL env var for local testing)
+exports.REMOTE_DISTRO_URL = process.env.DISTRO_URL || 'http://163.176.79.94:8080/distribution.json'
 
 const api = new DistributionAPI(
     ConfigManager.getLauncherDirectory(),

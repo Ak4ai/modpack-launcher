@@ -1,0 +1,346 @@
+/* ==========================================================================
+   MEDIEVAL DRAGONS — Viking / How to Train Your Dragon Theme
+   ========================================================================== */
+
+:root {
+    --viking-bg-dark: rgba(13, 17, 23, 0.86);
+    --viking-bg-panel: rgba(18, 23, 31, 0.90);
+    --viking-gold: #e0ad48;
+    --viking-gold-bright: #f8cf76;
+    --viking-gold-dim: rgba(224, 173, 72, 0.35);
+    --viking-ember: #d96b27;
+    --viking-parchment: #efe8d8;
+    --viking-muted: #b3aa99;
+    --viking-font-display: 'Cinzel', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+}
+
+/* Dark atmospheric fjord vignette over background image */
+html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden !important;
+    height: 100%;
+    width: 100%;
+    background-color: #0e1217 !important;
+    color: var(--viking-parchment);
+}
+
+#main {
+    overflow: hidden !important;
+    background:
+        radial-gradient(circle at 50% 35%, rgba(15, 22, 32, 0.12) 0%, rgba(9, 12, 18, 0.72) 100%),
+        linear-gradient(to top, rgba(8, 11, 16, 0.92) 0%, rgba(8, 11, 16, 0.25) 45%, rgba(8, 11, 16, 0.55) 100%) !important;
+}
+
+#landingContainer,
+#welcomeContainer,
+#loginOptionsContainer,
+#loginContainer {
+    overflow: hidden !important;
+    box-sizing: border-box;
+}
+
+#landingContainer #upper {
+    height: 76% !important;
+}
+
+#landingContainer #lower {
+    height: 24% !important;
+}
+
+/* Title bar */
+#frameBar {
+    background: rgba(10, 13, 18, 0.88) !important;
+    border-bottom: 1px solid var(--viking-gold-dim);
+}
+
+#frameTitleDock {
+    font-family: var(--viking-font-display);
+    letter-spacing: 1.5px;
+    color: var(--viking-gold-bright) !important;
+    text-transform: uppercase;
+    font-size: 11px;
+}
+
+/* Loading screen — hide old "Helios Launcher" text ring, glow the Viking Dragon crest */
+#loadingContainer {
+    background: radial-gradient(circle at center, #1b222e 0%, #0b0e14 100%) !important;
+}
+
+#loadSpinnerImage {
+    display: none !important;
+}
+
+#loadCenterImage {
+    width: 148px !important;
+    height: 148px !important;
+    border-radius: 50%;
+    filter: drop-shadow(0 0 22px rgba(224, 173, 72, 0.55));
+    animation: vikingPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes vikingPulse {
+    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 18px rgba(224, 173, 72, 0.45)); }
+    50%      { transform: scale(1.06); filter: drop-shadow(0 0 32px rgba(248, 207, 118, 0.85)); }
+}
+
+/* Top-left Modpack Crest Emblem */
+#image_seal {
+    width: 84px !important;
+    height: 84px !important;
+    border-radius: 50%;
+    border: 2px solid var(--viking-gold-dim);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65), 0 0 18px rgba(224, 173, 72, 0.28);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+#image_seal:hover {
+    transform: scale(1.06);
+    box-shadow: 0 6px 26px rgba(0, 0, 0, 0.8), 0 0 26px rgba(248, 207, 118, 0.55);
+}
+
+/* Hide unused "#" social media buttons cleanly */
+#externalMedia .mediaContainer:has(a.mediaURL[href="#"]) {
+    display: none !important;
+}
+
+/* Center branding hero banner on Landing screen */
+#landingContainer #upper #content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+}
+
+#vikingHeroBanner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 28px;
+    background: linear-gradient(180deg, rgba(13, 17, 24, 0.58) 0%, rgba(13, 17, 24, 0.30) 100%);
+    border: 1px solid rgba(224, 173, 72, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+}
+
+#vikingHeroTitle {
+    font-family: var(--viking-font-display);
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: var(--viking-gold-bright);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 0 24px rgba(217, 107, 39, 0.45);
+    text-transform: uppercase;
+}
+
+#vikingHeroSubtitle {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--viking-parchment);
+    opacity: 0.88;
+}
+
+/* User profile / avatar area */
+#user_text {
+    font-family: var(--viking-font-display);
+    letter-spacing: 1px;
+    color: var(--viking-parchment) !important;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+#avatarContainer {
+    border: none !important;
+    border-radius: 0 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 8px rgba(0, 0, 0, 0.75)) !important;
+}
+
+#avatarOverlay {
+    border-radius: 8px !important;
+}
+
+/* Bottom bar & Launch ("JOGAR") button */
+#launch_button {
+    font-family: var(--viking-font-display) !important;
+    font-weight: 700 !important;
+    letter-spacing: 3px !important;
+    color: #fff8e7 !important;
+    background: linear-gradient(135deg, #c98626 0%, #9b4b18 100%) !important;
+    border: 1px solid var(--viking-gold-bright) !important;
+    border-radius: 6px !important;
+    padding: 10px 28px !important;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6), 0 0 16px rgba(217, 107, 39, 0.45) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+
+#launch_button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.12);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75), 0 0 26px rgba(248, 207, 118, 0.7) !important;
+    text-shadow: 0 0 12px rgba(255, 240, 200, 0.8) !important;
+}
+
+#server_selection_button {
+    color: var(--viking-gold-bright) !important;
+    letter-spacing: 0.8px;
+}
+
+#server_selection_button:hover {
+    text-shadow: 0 0 10px rgba(248, 207, 118, 0.7) !important;
+}
+
+/* Progress bar in molten dragon gold */
+progress#launch_progress {
+    border-radius: 4px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+progress#launch_progress::-webkit-progress-bar {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+}
+
+progress#launch_progress::-webkit-progress-value {
+    background: linear-gradient(90deg, #d96b27 0%, #f8cf76 100%);
+    border-radius: 4px;
+}
+
+/* Welcome screen */
+#welcomeContent {
+    background: var(--viking-bg-dark);
+    border: 1px solid var(--viking-gold-dim);
+    border-radius: 12px;
+    padding: 30px 38px !important;
+    box-shadow: 0 14px 48px rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(8px);
+}
+
+#welcomeHeader {
+    font-family: var(--viking-font-display) !important;
+    color: var(--viking-gold-bright) !important;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+
+#welcomeImageSeal {
+    border-radius: 50%;
+    border: 2px solid var(--viking-gold-dim);
+    box-shadow: 0 0 24px rgba(224, 173, 72, 0.4);
+}
+
+#welcomeButton {
+    font-family: var(--viking-font-display) !important;
+    letter-spacing: 2px;
+    background: linear-gradient(135deg, #c98626 0%, #9b4b18 100%) !important;
+    border: 1px solid var(--viking-gold-bright) !important;
+    border-radius: 6px !important;
+    padding: 10px 24px !important;
+    color: #fff8e7 !important;
+}
+
+/* Login Options & Offline Login cards */
+.loginOptionsMainContent,
+#loginContent {
+    background: var(--viking-bg-dark);
+    border: 1px solid var(--viking-gold-dim);
+    border-radius: 12px;
+    padding: 28px 34px;
+    box-shadow: 0 14px 48px rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(8px);
+}
+
+.loginOptionsMainContent h2,
+#loginSubheader {
+    font-family: var(--viking-font-display) !important;
+    color: var(--viking-gold-bright) !important;
+    letter-spacing: 1.5px;
+}
+
+.loginOptionButton {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid var(--viking-gold-dim) !important;
+    border-radius: 8px !important;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease !important;
+}
+
+.loginOptionButton:hover {
+    background: rgba(224, 173, 72, 0.16) !important;
+    border-color: var(--viking-gold-bright) !important;
+    transform: translateY(-1px);
+}
+
+#loginImageSeal {
+    border-radius: 50%;
+    border: 2px solid var(--viking-gold-dim);
+    box-shadow: 0 0 20px rgba(224, 173, 72, 0.35);
+}
+
+#loginButton:not(:disabled) {
+    background: linear-gradient(135deg, #c98626 0%, #9b4b18 100%) !important;
+    border: 1px solid var(--viking-gold-bright) !important;
+    border-radius: 6px !important;
+    padding: 8px 22px !important;
+}
+
+/* Settings & Overlays */
+#settingsContainer {
+    background: rgba(11, 14, 20, 0.92) !important;
+}
+
+.settingsNavItem[selected] {
+    color: var(--viking-gold-bright) !important;
+    border-left-color: var(--viking-gold-bright) !important;
+}
+
+.settingsTabHeaderText {
+    font-family: var(--viking-font-display) !important;
+    color: var(--viking-gold-bright) !important;
+    letter-spacing: 1px;
+}
+
+#overlayContainer {
+    background: rgba(8, 10, 14, 0.85) !important;
+}
+
+/* Server Status pill */
+#server_status_wrapper {
+    background: rgba(13, 17, 23, 0.65);
+    border: 1px solid var(--viking-gold-dim);
+    border-radius: 6px;
+    padding: 5px 12px;
+}
+
+#landingPlayerLabel {
+    color: var(--viking-gold-bright) !important;
+}
+
+/* News / Novidades panel styling */
+#newsArticleComments {
+    display: none !important;
+}
+
+#newsArticleTitle {
+    font-family: var(--viking-font-display) !important;
+    color: var(--viking-gold-bright) !important;
+}
+
+#newsArticleContentScrollable h3 {
+    font-family: var(--viking-font-display);
+    color: var(--viking-gold-bright);
+    margin: 14px 0 6px 0;
+    font-size: 15px;
+    letter-spacing: 0.6px;
+}
+
+#newsArticleContentScrollable ul {
+    padding-left: 20px;
+    line-height: 1.55;
+    color: var(--viking-parchment);
+}

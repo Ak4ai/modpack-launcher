@@ -1,14 +1,19 @@
-appId: 'helioslauncher'
-productName: 'Helios Launcher'
+appId: 'medievaldragonslauncher'
+productName: 'Medieval Dragons Launcher'
 artifactName: '${productName}-setup-${version}.${ext}'
 
-copyright: 'Copyright © 2018-2026 Daniel Scalzi'
+copyright: 'Copyright © 2026 Medieval Dragons (Ak4ai)'
+
+publish:
+  provider: github
+  owner: Ak4ai
+  repo: modpack-launcher
 
 asar: true
 compression: 'maximum'
 
 files:
-  - '!{dist,.gitignore,.vscode,docs,dev-app-update.yml,.nvmrc,eslint.config.mjs}'
+  - '!{dist,distro-out,tools,test-launcher.bat,.gitignore,.vscode,docs,dev-app-update.yml,.nvmrc,eslint.config.mjs}'
 
 extraResources:
   - 'libraries'

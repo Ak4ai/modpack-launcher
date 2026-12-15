@@ -1,3 +1,7 @@
+const dns = require('dns')
+if (typeof dns.setDefaultResultOrder === 'function') {
+    dns.setDefaultResultOrder('ipv4first')
+}
 const remoteMain = require('@electron/remote/main')
 remoteMain.initialize()
 
@@ -104,9 +108,8 @@ ipcMain.handle(SHELL_OPCODE.TRASH_ITEM, async (event, ...args) => {
     }
 })
 
-// Disable hardware acceleration.
-// https://electronjs.org/docs/tutorial/offscreen-rendering
-app.disableHardwareAcceleration()
+// Hardware acceleration enabled for Electron 39 on Windows
+// app.disableHardwareAcceleration()
 
 
 const REDIRECT_URI_PREFIX = 'https://login.microsoftonline.com/common/oauth2/nativeclient?'
@@ -143,24 +146,35 @@ ipcMain.on(MSFT_OPCODE.OPEN_LOGIN, (ipcEvent, ...arguments_) => {
         }
     })
 
-    msftAuthWindow.webContents.on('did-navigate', (_, uri) => {
+    const handleAuthRedirect = (uri) => {
+        if (msftAuthSuccess || !uri) return
         if (uri.startsWith(REDIRECT_URI_PREFIX)) {
             let queryMap = {}
-            
-            new URL(uri).searchParams.forEach((v, k) => {
-                queryMap[k] = v;
-            });
 
-            ipcEvent.reply(MSFT_OPCODE.REPLY_LOGIN, MSFT_REPLY_TYPE.SUCCESS, queryMap, msftAuthViewSuccess)
+            new URL(uri).searchParams.forEach((v, k) => {
+                queryMap[k] = v
+            })
 
             msftAuthSuccess = true
-            msftAuthWindow.close()
+            ipcEvent.reply(MSFT_OPCODE.REPLY_LOGIN, MSFT_REPLY_TYPE.SUCCESS, queryMap, msftAuthViewSuccess)
+
+            if (msftAuthWindow && !msftAuthWindow.isDestroyed()) {
+                msftAuthWindow.close()
+            }
             msftAuthWindow = null
         }
-    })
+    }
+
+    msftAuthWindow.webContents.on('did-navigate', (_, uri) => handleAuthRedirect(uri))
+    msftAuthWindow.webContents.on('will-redirect', (_, uri) => handleAuthRedirect(uri))
+    msftAuthWindow.webContents.on('did-redirect-navigation', (_, uri) => handleAuthRedirect(uri))
 
     msftAuthWindow.removeMenu()
-    msftAuthWindow.loadURL(`https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?prompt=select_account&client_id=${AZURE_CLIENT_ID}&response_type=code&scope=XboxLive.signin%20offline_access&redirect_uri=https://login.microsoftonline.com/common/oauth2/nativeclient`)
+    const cleanUA = msftAuthWindow.webContents.getUserAgent().replace(/Electron\/\S+\s?/i, '')
+    msftAuthWindow.loadURL(
+        `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?prompt=select_account&client_id=${AZURE_CLIENT_ID}&response_type=code&scope=XboxLive.signin%20offline_access&redirect_uri=https://login.microsoftonline.com/common/oauth2/nativeclient`,
+        { userAgent: cleanUA }
+    )
 })
 
 // Microsoft Auth Logout
@@ -227,6 +241,8 @@ function createWindow() {
     win = new BrowserWindow({
         width: 980,
         height: 552,
+        center: true,
+        show: true,
         icon: getPlatformIcon('SealCircle'),
         frame: false,
         webPreferences: {
@@ -236,6 +252,7 @@ function createWindow() {
         },
         backgroundColor: '#171614'
     })
+    console.log('[Main] Window created, bounds:', win.getBounds(), 'visible:', win.isVisible())
     remoteMain.enable(win.webContents)
 
     const data = {
@@ -246,9 +263,25 @@ function createWindow() {
 
     win.loadURL(pathToFileURL(path.join(__dirname, 'app', 'app.ejs')).toString())
 
-    /*win.once('ready-to-show', () => {
+    win.once('ready-to-show', () => {
+        console.log('[Main] ready-to-show fired')
         win.show()
-    })*/
+        win.focus()
+    })
+
+    win.webContents.on('did-finish-load', () => {
+        console.log('[Main] did-finish-load fired')
+    })
+
+    win.webContents.on('did-fail-load', (_e, code, desc, url) => {
+        console.error('[Main] did-fail-load:', code, desc, url)
+    })
+
+    win.webContents.on('console-message', (event) => {
+        if (event.level === 'warning' || event.level === 'error') {
+            console.error(`[Renderer:${event.level}] ${event.message} (${event.sourceId}:${event.lineNumber})`)
+        }
+    })
 
     win.removeMenu()
 

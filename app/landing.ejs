@@ -7,6 +7,15 @@
             </div>
         </div>
         <div id="content">
+            <div id="vikingHeroBanner">
+                <div id="vikingHeroTitle">MEDIEVAL DRAGONS</div>
+                <div id="vikingHeroSubtitle">Norte vs Sul &bull; 5 Eras &bull; NeoForge 1.21.1</div>
+                <div id="modpackUpdateBanner" style="display: none; margin-top: 6px; padding: 5px 14px; border-radius: 20px; background: rgba(217, 107, 39, 0.25); border: 1px solid #f8cf76; color: #f8cf76; font-size: 11px; font-weight: bold; letter-spacing: 0.5px;"></div>
+                <label id="voxyOptionalToggleWrap" style="display: none; pointer-events: auto; margin-top: 6px; align-items: center; gap: 7px; font-size: 11.5px; color: #efe8d8; cursor: pointer; background: rgba(13, 17, 23, 0.72); border: 1px solid rgba(224, 173, 72, 0.35); border-radius: 16px; padding: 4px 12px;">
+                    <input id="voxyOptionalCheckbox" type="checkbox" checked style="accent-color: #e0ad48; cursor: pointer;"/>
+                    <span>Incluir LODs do Voxy (~1.75 GB) &bull; Opcional</span>
+                </label>
+            </div>
         </div>
         <div id="right">
             <div id="rightContainer">
@@ -18,6 +27,14 @@
                 </div>
                 <div id="mediaContent">
                     <div id="internalMedia">
+                        <div class="mediaContainer" id="suggestionsMediaContainer" style="display: flex; position: relative;">
+                            <button class="mediaButton" id="suggestionsMediaButton" title="Sugestões personalizadas para você" style="position: relative;">
+                                <svg class="mediaSVG" viewBox="0 0 24 24" style="width: 24px; height: 24px; fill: #f5c542;">
+                                    <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2zm-2 18a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-1h-4v1z"/>
+                                </svg>
+                                <span id="suggestionsBadgeCount" style="display: none; position: absolute; top: -4px; right: -4px; background: #e67e22; color: #fff; font-size: 10px; font-weight: bold; border-radius: 10px; padding: 1px 5px; line-height: 1.2;">0</span>
+                            </button>
+                        </div>
                         <div class="mediaContainer" id="settingsMediaContainer">
                             <button class="mediaButton" id="settingsMediaButton">
                                 <svg id="settingsSVG" class="mediaSVG" viewBox="0 0 141.36 137.43">
@@ -213,6 +230,20 @@
             </div>
             <div id="newsErrorNone" style="display: none;">
                 <span id="nENoneSpan" class="newsErrorContent"><%- lang('landing.newsErrorNoneSpan') %></span>
+            </div>
+        </div>
+    </div>
+    <div id="suggestionsModalOverlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 900; align-items: center; justify-content: center;">
+        <div style="background: #1b1d24; border: 1px solid rgba(245,197,66,0.45); border-radius: 10px; width: 520px; max-width: 90vw; max-height: 78vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.65); color: #f0f0f0; font-family: 'Avenir Book', sans-serif;">
+            <div style="padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <div style="font-size: 16px; font-weight: bold; color: #f5c542;">Sugestões Personalizadas</div>
+                    <div style="font-size: 12px; color: #aaa;">Modificações opcionais recomendadas pelo admin para sua conta</div>
+                </div>
+                <button id="suggestionsModalClose" style="background: transparent; border: none; color: #ccc; font-size: 20px; cursor: pointer;">&times;</button>
+            </div>
+            <div id="suggestionsModalList" style="padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+                <!-- Populated dynamically -->
             </div>
         </div>
     </div>

@@ -39,6 +39,7 @@ function onDistroLoad(data){
             ConfigManager.save()
         }
     }
+    window.__distroIndexDone = data != null
     ipcRenderer.send('distributionIndexDone', data != null)
 }
 

@@ -38,6 +38,7 @@ class ProcessBuilder {
 
         this.usingLiteLoader = false
         this.usingFabricLoader = false
+        this.usingNeoForge = false
         this.llPath = null
     }
     
@@ -52,7 +53,16 @@ class ProcessBuilder {
         logger.info('Using liteloader:', this.usingLiteLoader)
         this.usingFabricLoader = this.server.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
         logger.info('Using fabric loader:', this.usingFabricLoader)
+        this.usingNeoForge = this.modManifest != null && (
+            (typeof this.modManifest.id === 'string' && this.modManifest.id.toLowerCase().includes('neoforge')) ||
+            (this.modManifest.arguments && Array.isArray(this.modManifest.arguments.game) && this.modManifest.arguments.game.includes('--fml.neoForgeVersion'))
+        )
+        logger.info('Using NeoForge loader:', this.usingNeoForge)
         const modObj = this.resolveModConfiguration(ConfigManager.getModConfiguration(this.server.rawServer.id).mods, this.server.modules)
+        if(this.usingNeoForge){
+            this.syncNeoForgeMods(modObj.fMods)
+        }
+        this.syncDefaultResourcePacks()
         
         // Mod list below 1.13
         // Fabric only supports 1.14+
@@ -81,6 +91,16 @@ class ProcessBuilder {
             cwd: this.gameDir,
             detached: ConfigManager.getLaunchDetached()
         })
+
+        // Elevate Minecraft JVM process to HIGH CPU priority (safe max without locking input/audio like Realtime)
+        if(child.pid != null) {
+            try {
+                os.setPriority(child.pid, os.constants.priority.PRIORITY_HIGH)
+                logger.info(`Set Minecraft process (PID ${child.pid}) priority to HIGH.`)
+            } catch (err) {
+                logger.warn('Could not set HIGH priority on Minecraft process:', err.message)
+            }
+        }
 
         if(ConfigManager.getLaunchDetached()){
             child.unref()
@@ -303,7 +323,134 @@ class ProcessBuilder {
      * 
      * @param {Array.<Object>} mods An array of mods to add to the mod list.
      */
+    /**
+     * Sync enabled ForgeMod jars into <gameDir>/mods/ for NeoForge 1.21+ (FML 4.x),
+     * which does not support --fml.modLists. Tracks launcher-managed files so disabled
+     * or removed mods are cleaned up while user drop-in mods remain untouched.
+     *
+     * @param {Array.<Object>} mods Enabled mod modules.
+     */
+    syncNeoForgeMods(mods){
+        const modsDir = path.join(this.gameDir, 'mods')
+        fs.ensureDirSync(modsDir)
+        const manifestFile = path.join(this.gameDir, '.helios-managed-mods.json')
+        let prevManaged = []
+        if(fs.existsSync(manifestFile)){
+            try {
+                prevManaged = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
+            } catch (_err) {
+                prevManaged = []
+            }
+        }
+
+        const nextManaged = new Set()
+        const blockedFile = path.join(this.gameDir, '.helios-player-blocked-mods.json')
+        let blockedPatterns = []
+        if(fs.existsSync(blockedFile)){
+            try {
+                blockedPatterns = JSON.parse(fs.readFileSync(blockedFile, 'utf8'))
+            } catch (_err) {
+                blockedPatterns = []
+            }
+        }
+
+        for(const mod of mods){
+            const srcPath = mod.getPath()
+            if(!fs.existsSync(srcPath)){
+                logger.warn(`NeoForge mod file not found: ${srcPath}`)
+                continue
+            }
+            const fileName = path.basename(srcPath)
+            const isBlockedByPlayerPatch = blockedPatterns.some(pat => fileName.toLowerCase().includes(String(pat).toLowerCase()))
+            if(isBlockedByPlayerPatch){
+                logger.info(`Skipping mod blocked by player patch: ${fileName}`)
+                continue
+            }
+            const destPath = path.join(modsDir, fileName)
+            nextManaged.add(fileName)
+
+            let needsCopy = true
+            if(fs.existsSync(destPath)){
+                const srcStat = fs.statSync(srcPath)
+                const dstStat = fs.statSync(destPath)
+                if(srcStat.size === dstStat.size && Math.abs(srcStat.mtimeMs - dstStat.mtimeMs) < 2000){
+                    needsCopy = false
+                }
+            }
+            if(needsCopy){
+                fs.copyFileSync(srcPath, destPath)
+                const srcStat = fs.statSync(srcPath)
+                fs.utimesSync(destPath, srcStat.atime, srcStat.mtime)
+            }
+        }
+
+        for(const oldFile of prevManaged){
+            if(!nextManaged.has(oldFile)){
+                const oldPath = path.join(modsDir, oldFile)
+                if(fs.existsSync(oldPath)){
+                    try {
+                        fs.removeSync(oldPath)
+                        logger.info(`Removed disabled/obsolete NeoForge mod: ${oldFile}`)
+                    } catch (err) {
+                        logger.warn(`Could not remove old NeoForge mod ${oldFile}:`, err)
+                    }
+                }
+            }
+        }
+
+        fs.writeFileSync(manifestFile, JSON.stringify([...nextManaged], null, 2), 'utf8')
+        logger.info(`Synced ${nextManaged.size} NeoForge mods to ${modsDir}`)
+    }
+
+    /**
+     * Apply the modpack's default resourcePacks order from config/default-resourcepacks.json
+     * into options.txt once per pack revision (without overwriting player keybinds/volume).
+     */
+    syncDefaultResourcePacks(){
+        const rpConfigPath = path.join(this.gameDir, 'config', 'default-resourcepacks.json')
+        if(!fs.existsSync(rpConfigPath)) return
+        try {
+            const rpCfg = JSON.parse(fs.readFileSync(rpConfigPath, 'utf8'))
+            if(!rpCfg || !rpCfg.resourcePacks) return
+
+            const appliedMarker = path.join(this.gameDir, '.helios-rp-applied.txt')
+            const signature = `${rpCfg.resourcePacks}|${rpCfg.incompatibleResourcePacks || '[]'}`
+            if(fs.existsSync(appliedMarker) && fs.readFileSync(appliedMarker, 'utf8').trim() === signature){
+                return
+            }
+
+            const optsPath = path.join(this.gameDir, 'options.txt')
+            let lines = fs.existsSync(optsPath) ? fs.readFileSync(optsPath, 'utf8').split(/\r?\n/) : []
+            let setRp = false
+            let setIncompat = false
+
+            lines = lines.map(line => {
+                if(line.startsWith('resourcePacks:')){
+                    setRp = true
+                    return `resourcePacks:${rpCfg.resourcePacks}`
+                }
+                if(rpCfg.incompatibleResourcePacks && line.startsWith('incompatibleResourcePacks:')){
+                    setIncompat = true
+                    return `incompatibleResourcePacks:${rpCfg.incompatibleResourcePacks}`
+                }
+                return line
+            })
+            if(!setRp) lines.push(`resourcePacks:${rpCfg.resourcePacks}`)
+            if(rpCfg.incompatibleResourcePacks && !setIncompat) lines.push(`incompatibleResourcePacks:${rpCfg.incompatibleResourcePacks}`)
+
+            fs.writeFileSync(optsPath, lines.join('\n'), 'utf8')
+            fs.writeFileSync(appliedMarker, signature, 'utf8')
+            logger.info('Applied default resourcePacks order to options.txt')
+        } catch (err) {
+            logger.warn('Could not sync default resourcePacks:', err)
+        }
+    }
+
     constructModList(mods) {
+        if(this.usingNeoForge) {
+            return []
+        }
+
         const writeBuffer = mods.map(mod => {
             return this.usingFabricLoader ? mod.getPath() : mod.getExtensionlessMavenIdentifier()
         }).join('\n')
@@ -403,8 +550,8 @@ class ProcessBuilder {
 
         const argDiscovery = /\${*(.*)}/
 
-        // JVM Arguments First
-        let args = this.vanillaManifest.arguments.jvm
+        // JVM Arguments First (clone so cached manifest is never mutated)
+        let args = [...this.vanillaManifest.arguments.jvm]
 
         // Debug securejarhandler
         // args.push('-Dbsl.debug=true')
@@ -840,7 +987,9 @@ class ProcessBuilder {
         for(let mdl of mdls){
             const type = mdl.rawModule.type
             if(type === Type.ForgeHosted || type === Type.Fabric || type === Type.Library){
-                libs[mdl.getVersionlessMavenIdentifier()] = mdl.getPath()
+                if(mdl.rawModule.classpath ?? true) {
+                    libs[mdl.getVersionlessMavenIdentifier()] = mdl.getPath()
+                }
                 if(mdl.subModules.length > 0){
                     const res = this._resolveModuleLibraries(mdl)
                     libs = {...libs, ...res}
@@ -850,7 +999,7 @@ class ProcessBuilder {
 
         //Check for any libraries in our mod list.
         for(let i=0; i<mods.length; i++){
-            if(mods.sub_modules != null){
+            if(mods[i].subModules != null && mods[i].subModules.length > 0){
                 const res = this._resolveModuleLibraries(mods[i])
                 libs = {...libs, ...res}
             }

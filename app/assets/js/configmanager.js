@@ -7,7 +7,7 @@ const logger = LoggerUtil.getLogger('ConfigManager')
 
 const sysRoot = process.env.APPDATA || (process.platform == 'darwin' ? process.env.HOME + '/Library/Application Support' : process.env.HOME)
 
-const dataPath = path.join(sysRoot, '.helioslauncher')
+const dataPath = path.join(sysRoot, '.medievaldragons')
 
 const launcherDir = require('@electron/remote').app.getPath('userData')
 
@@ -402,6 +402,25 @@ exports.addMicrosoftAuthAccount = function(uuid, accessToken, name, mcExpires, m
 }
 
 /**
+ * Adds an offline (non-Microsoft) account to the database.
+ *
+ * @param {string} uuid The deterministic offline UUID (v3).
+ * @param {string} name The in-game player nickname.
+ * @returns {Object} The created offline account object.
+ */
+exports.addOfflineAuthAccount = function(uuid, name) {
+    config.selectedAccount = uuid
+    config.authenticationDatabase[uuid] = {
+        type: 'offline',
+        accessToken: '0',
+        username: name.trim(),
+        uuid: uuid.trim(),
+        displayName: name.trim()
+    }
+    return config.authenticationDatabase[uuid]
+}
+
+/**
  * Remove an authenticated account from the database. If the account
  * was also the selected account, a new one will be selected. If there
  * are no accounts, the selected account will be null.
@@ -535,12 +554,18 @@ function defaultJavaConfig17(ram) {
         maxRAM: resolveSelectedRAM(ram),
         executable: null,
         jvmOptions: [
-            '-XX:+UnlockExperimentalVMOptions',
             '-XX:+UseG1GC',
-            '-XX:G1NewSizePercent=20',
-            '-XX:G1ReservePercent=20',
+            '-XX:+ParallelRefProcEnabled',
             '-XX:MaxGCPauseMillis=50',
-            '-XX:G1HeapRegionSize=32M'
+            '-XX:+UnlockExperimentalVMOptions',
+            '-XX:+DisableExplicitGC',
+            '-XX:+AlwaysPreTouch',
+            '-XX:G1NewSizePercent=30',
+            '-XX:G1MaxNewSizePercent=40',
+            '-XX:G1HeapRegionSize=16M',
+            '-XX:G1ReservePercent=20',
+            '-XX:InitiatingHeapOccupancyPercent=15',
+            '-XX:+PerfDisableSharedMem'
         ],
     }
 }

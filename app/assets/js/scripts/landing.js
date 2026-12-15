@@ -28,8 +28,10 @@ const {
 }                             = require('helios-core/java')
 
 // Internal Requirements
+const fsLanding               = require('fs-extra')
 const DiscordWrapper          = require('./assets/js/discordwrapper')
 const ProcessBuilder          = require('./assets/js/processbuilder')
+const SuggestionsManager      = require('./assets/js/suggestionsmanager')
 
 // Launch Elements
 const launch_content          = document.getElementById('launch_content')
@@ -149,12 +151,186 @@ function updateSelectedAccount(authUser){
             username = authUser.displayName
         }
         if(authUser.uuid != null){
-            document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${authUser.uuid}/right')`
+            const headId = authUser.type === 'offline' ? authUser.displayName : authUser.uuid
+            document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${headId}/right')`
         }
+        refreshPlayerSuggestions(authUser.displayName)
     }
     user_text.innerHTML = username
 }
+
+// Per-player suggestions UI
+let pendingSuggestions = []
+const suggestionsMediaContainer = document.getElementById('suggestionsMediaContainer')
+const suggestionsMediaButton    = document.getElementById('suggestionsMediaButton')
+const suggestionsBadgeCount     = document.getElementById('suggestionsBadgeCount')
+const suggestionsModalOverlay   = document.getElementById('suggestionsModalOverlay')
+const suggestionsModalList      = document.getElementById('suggestionsModalList')
+const suggestionsModalClose     = document.getElementById('suggestionsModalClose')
+
+function renderSuggestionsModal() {
+    if (!suggestionsModalList) return
+    if (suggestionsMediaContainer) suggestionsMediaContainer.style.display = 'flex'
+    if (pendingSuggestions.length === 0) {
+        suggestionsModalList.innerHTML = '<div style="color:#aaa; text-align:center; padding:18px;">Nenhuma sugestão pendente no momento.</div>'
+        if (suggestionsBadgeCount) suggestionsBadgeCount.style.display = 'none'
+        return
+    }
+    if (suggestionsBadgeCount) {
+        suggestionsBadgeCount.textContent = String(pendingSuggestions.length)
+        suggestionsBadgeCount.style.display = 'inline-block'
+    }
+
+    suggestionsModalList.innerHTML = ''
+    for (const s of pendingSuggestions) {
+        const card = document.createElement('div')
+        card.style.cssText = 'background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 12px 14px;'
+        const badge = s.personal
+            ? '<span style="background:#f5c542; color:#111; font-size:10px; font-weight:bold; padding:2px 6px; border-radius:4px; margin-left:8px;">PARA VOCÊ</span>'
+            : '<span style="background:#3b82f6; color:#fff; font-size:10px; font-weight:bold; padding:2px 6px; border-radius:4px; margin-left:8px;">OPCIONAL</span>'
+        card.innerHTML = `
+            <div style="font-size: 14px; font-weight: bold; margin-bottom: 4px;">${s.title || s.id}${badge}</div>
+            <div style="font-size: 12px; color: #ccc; margin-bottom: 10px;">${s.description || ''}</div>
+            <div style="display: flex; gap: 8px; justify-content: flex-end;">
+                <button class="sug-dismiss" style="background: rgba(255,255,255,0.08); color: #ddd; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; padding: 6px 12px; cursor: pointer; font-size: 12px;">Ignorar</button>
+                <button class="sug-accept" style="background: #27ae60; color: #fff; border: none; border-radius: 5px; padding: 6px 14px; cursor: pointer; font-size: 12px; font-weight: bold;">Aceitar e Aplicar</button>
+            </div>
+        `
+        card.querySelector('.sug-dismiss').onclick = () => {
+            SuggestionsManager.dismissSuggestion(s.id)
+            pendingSuggestions = pendingSuggestions.filter(x => x.id !== s.id)
+            renderSuggestionsModal()
+            if (pendingSuggestions.length === 0 && suggestionsModalOverlay) {
+                suggestionsModalOverlay.style.display = 'none'
+            }
+        }
+        const acceptBtn = card.querySelector('.sug-accept')
+        acceptBtn.onclick = async () => {
+            acceptBtn.disabled = true
+            acceptBtn.textContent = 'Aplicando...'
+            try {
+                await SuggestionsManager.acceptSuggestion(s, ConfigManager.getSelectedServer(), (statusText) => {
+                    acceptBtn.textContent = statusText
+                })
+                pendingSuggestions = pendingSuggestions.filter(x => x.id !== s.id)
+                renderSuggestionsModal()
+                if (pendingSuggestions.length === 0 && suggestionsModalOverlay) {
+                    suggestionsModalOverlay.style.display = 'none'
+                }
+            } catch (err) {
+                loggerLanding.error('Failed to apply suggestion:', err)
+                acceptBtn.disabled = false
+                acceptBtn.textContent = 'Erro — Tentar de novo'
+            }
+        }
+        suggestionsModalList.appendChild(card)
+    }
+}
+
+async function refreshPlayerSuggestions(playerName) {
+    if (!playerName) return
+    pendingSuggestions = await SuggestionsManager.fetchPendingSuggestions(playerName)
+    renderSuggestionsModal()
+}
+
+if (suggestionsMediaButton && suggestionsModalOverlay) {
+    suggestionsMediaButton.onclick = () => {
+        renderSuggestionsModal()
+        suggestionsModalOverlay.style.display = 'flex'
+    }
+}
+if (suggestionsModalClose && suggestionsModalOverlay) {
+    suggestionsModalClose.onclick = () => {
+        suggestionsModalOverlay.style.display = 'none'
+    }
+}
 updateSelectedAccount(ConfigManager.getSelectedAccount())
+
+// Modpack installed-version tracking & update badge
+const modpackUpdateBanner = document.getElementById('modpackUpdateBanner')
+const voxyOptionalToggleWrap = document.getElementById('voxyOptionalToggleWrap')
+const voxyOptionalCheckbox = document.getElementById('voxyOptionalCheckbox')
+
+function isVoxyLodsInstalled(serverId) {
+    if (!serverId) return false
+    const voxySavesDir = path.join(ConfigManager.getInstanceDirectory(), serverId, '.voxy', 'saves')
+    return fsLanding.existsSync(voxySavesDir) && fsLanding.readdirSync(voxySavesDir).length > 0
+}
+
+function isVoxyLodsEnabled() {
+    const saved = localStorage.getItem('md_opt_voxy_lods')
+    return saved === null ? true : saved === 'true'
+}
+
+function refreshVoxyToggleUI(serverId) {
+    if (!voxyOptionalToggleWrap || !voxyOptionalCheckbox) return
+    if (isVoxyLodsInstalled(serverId)) {
+        voxyOptionalToggleWrap.style.display = 'none'
+    } else {
+        voxyOptionalCheckbox.checked = isVoxyLodsEnabled()
+        voxyOptionalToggleWrap.style.display = 'inline-flex'
+    }
+}
+
+if (voxyOptionalCheckbox) {
+    voxyOptionalCheckbox.onchange = async () => {
+        localStorage.setItem('md_opt_voxy_lods', String(voxyOptionalCheckbox.checked))
+        try {
+            const distro = await DistroAPI.getDistribution()
+            const serv = distro.getServerById(ConfigManager.getSelectedServer())
+            if (serv) refreshModpackUpdateBadge(serv)
+        } catch (_e) {}
+    }
+}
+
+function getInstalledPackVersion(serverId) {
+    if (!serverId) return null
+    const p = path.join(ConfigManager.getInstanceDirectory(), serverId, '.installed-version.txt')
+    if (fsLanding.existsSync(p)) {
+        try { return fsLanding.readFileSync(p, 'utf8').trim() } catch (_e) { return null }
+    }
+    return null
+}
+
+function saveInstalledPackVersion(serverId, version) {
+    if (!serverId || !version) return
+    const dir = path.join(ConfigManager.getInstanceDirectory(), serverId)
+    fsLanding.ensureDirSync(dir)
+    fsLanding.writeFileSync(path.join(dir, '.installed-version.txt'), String(version), 'utf8')
+}
+
+function refreshModpackUpdateBadge(serv) {
+    const launchBtn = document.getElementById('launch_button')
+    if (!serv || !serv.rawServer) return
+    const remoteVer = serv.rawServer.version || '1.0.0'
+    const localVer = getInstalledPackVersion(serv.rawServer.id)
+    const needsVoxy = isVoxyLodsEnabled() && !isVoxyLodsInstalled(serv.rawServer.id)
+
+    if (!localVer) {
+        if (modpackUpdateBanner) {
+            modpackUpdateBanner.textContent = needsVoxy
+                ? `Download inicial disponível: v${remoteVer} (Mods + Shaders + Configs + LODs Voxy)`
+                : `Download inicial disponível: v${remoteVer} (Mods + Shaders + Configs)`
+            modpackUpdateBanner.style.display = 'inline-block'
+        }
+        if (launchBtn) launchBtn.textContent = 'BAIXAR E JOGAR'
+    } else if (localVer !== remoteVer) {
+        if (modpackUpdateBanner) {
+            modpackUpdateBanner.textContent = `Nova atualização disponível: v${remoteVer} (instalada: v${localVer})`
+            modpackUpdateBanner.style.display = 'inline-block'
+        }
+        if (launchBtn) launchBtn.textContent = 'ATUALIZAR E JOGAR'
+    } else if (needsVoxy) {
+        if (modpackUpdateBanner) {
+            modpackUpdateBanner.textContent = 'LODs do Voxy (~1.75 GB) marcados para download'
+            modpackUpdateBanner.style.display = 'inline-block'
+        }
+        if (launchBtn) launchBtn.textContent = 'BAIXAR E JOGAR'
+    } else {
+        if (modpackUpdateBanner) modpackUpdateBanner.style.display = 'none'
+        if (launchBtn) launchBtn.textContent = Lang.queryJS('landing.launchButton') || 'JOGAR'
+    }
+}
 
 // Bind selected server
 function updateSelectedServer(serv){
@@ -168,6 +344,8 @@ function updateSelectedServer(serv){
         animateSettingsTabRefresh()
     }
     setLaunchEnabled(serv != null)
+    refreshModpackUpdateBadge(serv)
+    if (serv != null) refreshVoxyToggleUI(serv.rawServer.id)
 }
 // Real text is set in uibinder.js on distributionIndexDone.
 server_selection_button.innerHTML = '&#8226; ' + Lang.queryJS('landing.selectedServer.loading')
@@ -536,6 +714,31 @@ async function dlAsync(login = true) {
     remote.getCurrentWindow().setProgressBar(-1)
 
     fullRepairModule.destroyReceiver()
+
+    saveInstalledPackVersion(serv.rawServer.id, serv.rawServer.version)
+    refreshModpackUpdateBadge(serv)
+
+    // Optional Voxy LODs (enabled by default, downloaded once if not yet present)
+    if (isVoxyLodsEnabled() && !isVoxyLodsInstalled(serv.rawServer.id)) {
+        loggerLaunchSuite.info('Installing optional Voxy LODs (enabled by default)...')
+        setLaunchDetails('Baixando LODs do Voxy (opcional)...')
+        setLaunchPercentage(0)
+        try {
+            await SuggestionsManager.installOptionalZip(
+                'files/optionals/voxy-lods.zip',
+                serv.rawServer.id,
+                '.voxy',
+                (pct, msg) => {
+                    setLaunchPercentage(pct)
+                    setLaunchDetails(msg)
+                }
+            )
+            SuggestionsManager.markAccepted('voxy-lods-pack-v1')
+            refreshVoxyToggleUI(serv.rawServer.id)
+        } catch (err) {
+            loggerLaunchSuite.warn('Optional Voxy LODs download failed (continuing launch):', err)
+        }
+    }
 
     setLaunchDetails(Lang.queryJS('landing.dlAsync.preparingToLaunch'))
 
@@ -937,7 +1140,7 @@ document.addEventListener('keydown', (e) => {
 function displayArticle(articleObject, index){
     newsArticleTitle.innerHTML = articleObject.title
     newsArticleTitle.href = articleObject.link
-    newsArticleAuthor.innerHTML = 'by ' + articleObject.author
+    newsArticleAuthor.innerHTML = 'por ' + articleObject.author
     newsArticleDate.innerHTML = articleObject.date
     newsArticleComments.innerHTML = articleObject.comments
     newsArticleComments.href = articleObject.commentsLink
@@ -979,7 +1182,7 @@ async function loadNews(){
                     const el = $(items[i])
 
                     // Resolve date.
-                    const date = new Date(el.find('pubDate').text()).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: 'numeric'})
+                    const date = new Date(el.find('pubDate').text()).toLocaleDateString('pt-BR', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})
 
                     // Resolve comments.
                     let comments = el.find('slash\\:comments').text() || '0'

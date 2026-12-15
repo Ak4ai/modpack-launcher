@@ -9,11 +9,17 @@
  * @module authmanager
  */
 // Requirements
+const dns                    = require('dns')
+if (typeof dns.setDefaultResultOrder === 'function') {
+    dns.setDefaultResultOrder('ipv4first')
+}
+const crypto                 = require('crypto')
 const ConfigManager          = require('./configmanager')
 const { LoggerUtil }         = require('helios-core')
 const { RestResponseStatus } = require('helios-core/common')
 const { MojangRestAPI, MojangErrorCode } = require('helios-core/mojang')
 const { MicrosoftAuth, MicrosoftErrorCode } = require('helios-core/microsoft')
+MicrosoftAuth.TIMEOUT = 15000
 const { AZURE_CLIENT_ID }    = require('./ipcconstants')
 const Lang = require('./langloader')
 
@@ -139,6 +145,45 @@ function mojangErrorDisplayable(errorCode) {
  * @param {string} password The account password.
  * @returns {Promise.<Object>} Promise which resolves the resolved authenticated account object.
  */
+/**
+ * Generate a standard Minecraft offline UUID (UUID v3 from "OfflinePlayer:<name>").
+ *
+ * @param {string} username Player nickname.
+ * @returns {string} 32-character hex UUID without hyphens.
+ */
+function generateOfflineUUID(username) {
+    const hash = crypto.createHash('md5').update(`OfflinePlayer:${username}`, 'utf8').digest()
+    hash[6] = (hash[6] & 0x0f) | 0x30
+    hash[8] = (hash[8] & 0x3f) | 0x80
+    return hash.toString('hex')
+}
+
+/**
+ * Add an offline account (no Microsoft authentication required).
+ *
+ * @param {string} username The Minecraft nickname (3-16 alphanumeric/underscore chars).
+ * @returns {Promise.<Object>} Resolves to the stored offline account object.
+ */
+exports.addOfflineAccount = async function(username) {
+    const clean = (username || '').trim()
+    if(!/^[a-zA-Z0-9_]{3,16}$/.test(clean)) {
+        return Promise.reject({
+            title: 'Nick inválido',
+            desc: 'Use de 3 a 16 caracteres (apenas letras, números e underline).'
+        })
+    }
+    const uuid = generateOfflineUUID(clean)
+    const ret = ConfigManager.addOfflineAuthAccount(uuid, clean)
+    ConfigManager.save()
+    log.info(`Offline account added: ${clean} (${uuid})`)
+    return ret
+}
+
+exports.removeOfflineAccount = async function(uuid) {
+    ConfigManager.removeAuthAccount(uuid)
+    ConfigManager.save()
+}
+
 exports.addMojangAccount = async function(username, password) {
     try {
         const response = await MojangRestAPI.authenticate(username, password, ConfigManager.getClientToken())
@@ -188,6 +233,7 @@ async function fullMicrosoftAuthFlow(entryCode, authMode) {
         if(authMode !== AUTH_MODE.MC_REFRESH) {
             const accessTokenResponse = await MicrosoftAuth.getAccessToken(entryCode, authMode === AUTH_MODE.MS_REFRESH, AZURE_CLIENT_ID)
             if(accessTokenResponse.responseStatus === RestResponseStatus.ERROR) {
+                log.error('[MSAuth] getAccessToken failed:', accessTokenResponse)
                 return Promise.reject(microsoftErrorDisplayable(accessTokenResponse.microsoftErrorCode))
             }
             accessToken = accessTokenResponse.data
@@ -198,18 +244,22 @@ async function fullMicrosoftAuthFlow(entryCode, authMode) {
         
         const xblResponse = await MicrosoftAuth.getXBLToken(accessTokenRaw)
         if(xblResponse.responseStatus === RestResponseStatus.ERROR) {
+            log.error('[MSAuth] getXBLToken failed:', xblResponse)
             return Promise.reject(microsoftErrorDisplayable(xblResponse.microsoftErrorCode))
         }
         const xstsResonse = await MicrosoftAuth.getXSTSToken(xblResponse.data)
         if(xstsResonse.responseStatus === RestResponseStatus.ERROR) {
+            log.error('[MSAuth] getXSTSToken failed:', xstsResonse)
             return Promise.reject(microsoftErrorDisplayable(xstsResonse.microsoftErrorCode))
         }
         const mcTokenResponse = await MicrosoftAuth.getMCAccessToken(xstsResonse.data)
         if(mcTokenResponse.responseStatus === RestResponseStatus.ERROR) {
+            log.error('[MSAuth] getMCAccessToken failed:', mcTokenResponse)
             return Promise.reject(microsoftErrorDisplayable(mcTokenResponse.microsoftErrorCode))
         }
         const mcProfileResponse = await MicrosoftAuth.getMCProfile(mcTokenResponse.data.access_token)
         if(mcProfileResponse.responseStatus === RestResponseStatus.ERROR) {
+            log.error('[MSAuth] getMCProfile failed:', mcProfileResponse)
             return Promise.reject(microsoftErrorDisplayable(mcProfileResponse.microsoftErrorCode))
         }
         return {
@@ -276,6 +326,11 @@ exports.addMicrosoftAccount = async function(authCode) {
 exports.removeMojangAccount = async function(uuid){
     try {
         const authAcc = ConfigManager.getAuthAccount(uuid)
+        if(authAcc == null || authAcc.type === 'offline') {
+            ConfigManager.removeAuthAccount(uuid)
+            ConfigManager.save()
+            return Promise.resolve()
+        }
         const response = await MojangRestAPI.invalidate(authAcc.accessToken, ConfigManager.getClientToken())
         if(response.responseStatus === RestResponseStatus.SUCCESS) {
             ConfigManager.removeAuthAccount(uuid)
@@ -415,8 +470,13 @@ async function validateSelectedMicrosoftAccount(){
  */
 exports.validateSelected = async function(){
     const current = ConfigManager.getSelectedAccount()
+    if(current == null) {
+        return false
+    }
 
-    if(current.type === 'microsoft') {
+    if(current.type === 'offline') {
+        return true
+    } else if(current.type === 'microsoft') {
         return await validateSelectedMicrosoftAccount()
     } else {
         return await validateSelectedMojangAccount()

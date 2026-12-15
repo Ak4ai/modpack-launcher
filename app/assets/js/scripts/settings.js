@@ -1,4 +1,5 @@
 // Requirements
+const fsSettings = require('fs-extra')
 const os     = require('os')
 const semver = require('semver')
 
@@ -857,8 +858,21 @@ let CACHE_DROPIN_MODS
  */
 async function resolveDropinModsForUI(){
     const serv = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
-    CACHE_SETTINGS_MODS_DIR = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id, 'mods')
+    const instanceDir = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
+    CACHE_SETTINGS_MODS_DIR = path.join(instanceDir, 'mods')
+
+    // Filter out launcher-managed NeoForge mods so Drop-in Mods only shows user-added jars
+    let managedSet = new Set()
+    const managedFile = path.join(instanceDir, '.helios-managed-mods.json')
+    if (fsSettings.existsSync(managedFile)) {
+        try {
+            const list = JSON.parse(fsSettings.readFileSync(managedFile, 'utf8'))
+            if (Array.isArray(list)) managedSet = new Set(list.map(x => String(x).toLowerCase()))
+        } catch (_e) {}
+    }
+
     CACHE_DROPIN_MODS = DropinModUtil.scanForDropinMods(CACHE_SETTINGS_MODS_DIR, serv.rawServer.minecraftVersion)
+        .filter(m => !managedSet.has((m.fullName || '').toLowerCase()) && !managedSet.has((m.fullName || '').replace(/\.disabled$/i, '').toLowerCase()))
 
     let dropinMods = ''
 
@@ -1001,6 +1015,120 @@ async function resolveShaderpacksForUI(){
     CACHE_SELECTED_SHADERPACK = DropinModUtil.getEnabledShaderpack(CACHE_SETTINGS_INSTANCE_DIR)
 
     setShadersOptions(CACHE_SHADERPACKS, CACHE_SELECTED_SHADERPACK)
+    populateOptionalExtrasUI(serv.rawServer.id, CACHE_SETTINGS_INSTANCE_DIR)
+}
+
+/**
+ * Populate Voxy LODs toggle and Resource Pack (texturas) toggles inside Settings -> Mods.
+ */
+function populateOptionalExtrasUI(serverId, instanceDir) {
+    const container = document.getElementById('settingsOptionalExtrasContent')
+    if (!container) return
+
+    const voxySavesDir = path.join(instanceDir, '.voxy', 'saves')
+    const voxyInstalled = fsSettings.existsSync(voxySavesDir) && fsSettings.readdirSync(voxySavesDir).length > 0
+    const savedVoxy = localStorage.getItem('md_opt_voxy_lods')
+    const voxyEnabled = savedVoxy === null ? true : savedVoxy === 'true'
+    const voxyStatusText = voxyInstalled
+        ? 'Instalado em .voxy/saves'
+        : (voxyEnabled ? 'Marcado para download (~1.75 GB) ao clicar em JOGAR' : 'Desativado (não será baixado)')
+
+    let html = `
+        <div class="settingsBaseMod" ${voxyEnabled ? 'enabled' : ''}>
+            <div class="settingsModContent">
+                <div class="settingsModMainWrapper">
+                    <div class="settingsModStatus"></div>
+                    <div class="settingsModDetails">
+                        <span class="settingsModName">LODs Pré-carregados do Voxy (~1.75 GB)</span>
+                        <span class="settingsModVersion" style="display:block; font-size:11px; opacity:0.75;">${voxyStatusText}</span>
+                    </div>
+                </div>
+                <label class="toggleSwitch">
+                    <input id="settingsVoxyLodsToggle" type="checkbox" ${voxyEnabled ? 'checked' : ''}>
+                    <span class="toggleSwitchSlider"></span>
+                </label>
+            </div>
+        </div>
+    `
+
+    // Scan resourcepacks/*.zip and read active list from options.txt
+    const rpDir = path.join(instanceDir, 'resourcepacks')
+    const optsPath = path.join(instanceDir, 'options.txt')
+    let activeRps = []
+    if (fsSettings.existsSync(optsPath)) {
+        try {
+            const rpLine = fsSettings.readFileSync(optsPath, 'utf8').split(/\r?\n/).find(l => l.startsWith('resourcePacks:'))
+            if (rpLine) {
+                activeRps = JSON.parse(rpLine.substring('resourcePacks:'.length).trim())
+            }
+        } catch (_e) {}
+    }
+
+    if (fsSettings.existsSync(rpDir)) {
+        const zips = fsSettings.readdirSync(rpDir).filter(f => f.toLowerCase().endsWith('.zip')).sort()
+        for (const zipName of zips) {
+            const rpEntry = `file/${zipName}`
+            const isActive = activeRps.includes(rpEntry)
+            const displayName = zipName.replace(/\.zip$/i, '')
+            html += `
+                <div class="settingsBaseMod settingsResourcePackItem" ${isActive ? 'enabled' : ''}>
+                    <div class="settingsModContent">
+                        <div class="settingsModMainWrapper">
+                            <div class="settingsModStatus"></div>
+                            <div class="settingsModDetails">
+                                <span class="settingsModName">Textura: ${displayName}</span>
+                                <span class="settingsModVersion" style="display:block; font-size:11px; opacity:0.75;">Resource Pack (${isActive ? 'Ativa no options.txt' : 'Inativa'})</span>
+                            </div>
+                        </div>
+                        <label class="toggleSwitch">
+                            <input class="settingsRpToggle" type="checkbox" data-rp="${rpEntry.replace(/"/g, '&quot;')}" ${isActive ? 'checked' : ''}>
+                            <span class="toggleSwitchSlider"></span>
+                        </label>
+                    </div>
+                </div>
+            `
+        }
+    }
+
+    container.innerHTML = html
+
+    // Bind Voxy LODs toggle
+    const voxyToggle = document.getElementById('settingsVoxyLodsToggle')
+    if (voxyToggle) {
+        voxyToggle.onchange = () => {
+            localStorage.setItem('md_opt_voxy_lods', String(voxyToggle.checked))
+            const landingCb = document.getElementById('voxyOptionalCheckbox')
+            if (landingCb) {
+                landingCb.checked = voxyToggle.checked
+                landingCb.dispatchEvent(new Event('change'))
+            }
+            populateOptionalExtrasUI(serverId, instanceDir)
+        }
+    }
+
+    // Bind Resource Pack toggles -> updates options.txt resourcePacks:[...] directly
+    container.querySelectorAll('.settingsRpToggle').forEach(cb => {
+        cb.onchange = () => {
+            const rpKey = cb.getAttribute('data-rp')
+            let lines = fsSettings.existsSync(optsPath) ? fsSettings.readFileSync(optsPath, 'utf8').split(/\r?\n/) : []
+            let list = ['vanilla', 'fabric', 'mod_resources']
+            const idx = lines.findIndex(l => l.startsWith('resourcePacks:'))
+            if (idx >= 0) {
+                try { list = JSON.parse(lines[idx].substring('resourcePacks:'.length).trim()) } catch (_e) {}
+            }
+            if (cb.checked) {
+                if (!list.includes(rpKey)) list.push(rpKey)
+            } else {
+                list = list.filter(x => x !== rpKey)
+            }
+            const newLine = `resourcePacks:${JSON.stringify(list)}`
+            if (idx >= 0) lines[idx] = newLine
+            else lines.push(newLine)
+            fsSettings.ensureDirSync(instanceDir)
+            fsSettings.writeFileSync(optsPath, lines.join('\n'), 'utf8')
+            populateOptionalExtrasUI(serverId, instanceDir)
+        }
+    })
 }
 
 function setShadersOptions(arr, selected){
