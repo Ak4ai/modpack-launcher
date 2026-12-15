@@ -20,7 +20,7 @@ const crypto = require('crypto')
 const AdmZip = require('adm-zip')
 
 // ===================== CONFIGURATION =====================
-const BASE_URL = process.env.DISTRO_BASE_URL || 'http://163.176.79.94:8080'
+const BASE_URL = process.env.DISTRO_BASE_URL || 'https://163-176-79-94.sslip.io/modpack'
 const SERVER_ID = 'medieval-dragons-1.21.1'
 const SERVER_NAME = 'Medieval Dragons'
 const SERVER_DESC = 'Dois Reinos (Norte vs Sul), 5 Eras de Progressão, Dragões e Magia — NeoForge 1.21.1'

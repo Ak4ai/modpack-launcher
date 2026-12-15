@@ -26,4 +26,4 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-Write-Host "Deploy concluido com sucesso! URL: http://163.176.79.94:8080/distribution.json" -ForegroundColor Green
+Write-Host "Deploy concluido com sucesso! URL: https://163-176-79-94.sslip.io/modpack/distribution.json" -ForegroundColor Green
